@@ -1,51 +1,58 @@
-// --- VARIABLES GLOBALES DE LA APLICACIÓN ---
-let S = 1500; // Área de superficie disponible por defecto (cm²)
+// --- APLICACIÓN GEOMÉTRICA 3D: LAGRANGE Y MORFOSIS (MULTIDIMENSIONAL) ---
 let activeShape = 'sphere'; // sphere, cylinder, cone, prism
+
 let isAutoRotating = true;
 let isWireframeOnly = false;
 
-// Estado dimensional actual de los recipientes
+// Estado dimensional actual e independiente de los recipientes
+// Valores iniciales equilibrados (corresponden a S = 1500 cm² aprox.)
 const state = {
     sphere: { r: 10.93 },
-    cylinder: { r: 8.92 },
-    cone: { r: 10.93 },
-    prism: { x: 15.81 }
+    cylinder: { r: 8.92, h: 17.84 },
+    cone: { r: 10.93, h: 30.90 },
+    prism: { x: 15.81, y: 15.81 }
 };
 
 // --- ELEMENTOS DEL DOM ---
-const materialInput = document.getElementById('materialInput');
+const totalAreaBadge = document.getElementById('totalAreaBadge');
+const shapeSelectorSection = document.getElementById('shapeSelectorSection');
 const shapeCards = document.querySelectorAll('.shape-card');
 
-// Sliders y Badges
-const cylinderSlider = document.getElementById('cylinderRadiusSlider');
-const cylinderValBadge = document.getElementById('cylinderRadiusVal');
-const cylinderMinLabel = document.getElementById('cylinderRadiusMin');
-const cylinderMaxLabel = document.getElementById('cylinderRadiusMax');
+// Sliders y Badges de Dimensiones
+const sphereSlider = document.getElementById('sphereRadiusSlider');
+const sphereValBadge = document.getElementById('sphereRadiusVal');
 
-const coneSlider = document.getElementById('coneRadiusSlider');
-const coneValBadge = document.getElementById('coneRadiusVal');
-const coneMinLabel = document.getElementById('coneRadiusMin');
-const coneMaxLabel = document.getElementById('coneRadiusMax');
+const cylinderRadiusSlider = document.getElementById('cylinderRadiusSlider');
+const cylinderRadiusVal = document.getElementById('cylinderRadiusVal');
+const cylinderHeightSlider = document.getElementById('cylinderHeightSlider');
+const cylinderHeightVal = document.getElementById('cylinderHeightVal');
 
-const prismSlider = document.getElementById('prismWidthSlider');
-const prismValBadge = document.getElementById('prismWidthVal');
-const prismMinLabel = document.getElementById('prismWidthMin');
-const prismMaxLabel = document.getElementById('prismWidthMax');
+const coneRadiusSlider = document.getElementById('coneRadiusSlider');
+const coneRadiusVal = document.getElementById('coneRadiusVal');
+const coneHeightSlider = document.getElementById('coneHeightSlider');
+const coneHeightVal = document.getElementById('coneHeightVal');
 
-// Controles y Teoría
+const prismWidthSlider = document.getElementById('prismWidthSlider');
+const prismWidthVal = document.getElementById('prismWidthVal');
+const prismHeightSlider = document.getElementById('prismHeightSlider');
+const prismHeightVal = document.getElementById('prismHeightVal');
+
+
+// Vista Alternada
+const dimensionsSection = document.getElementById('dimensionsSection');
+const resultLabel = document.getElementById('resultLabel');
+
+// Paneles de Control y Teoría
 const controlSphere = document.getElementById('control-sphere');
 const controlCylinder = document.getElementById('control-cylinder');
 const controlCone = document.getElementById('control-cone');
 const controlPrism = document.getElementById('control-prism');
 
-const theorySphere = document.getElementById('theory-sphere');
-const theoryCylinder = document.getElementById('theory-cylinder');
-const theoryCone = document.getElementById('theory-cone');
-const theoryPrism = document.getElementById('theory-prism');
 
 // Panel de Resultados (Métricas)
 const volumeDisplay = document.getElementById('volumeDisplay');
 const volumeLitersDisplay = document.getElementById('volumeLitersDisplay');
+const metricsGrid = document.getElementById('metricsGrid');
 const dim1Label = document.getElementById('dim1Label');
 const dim1Val = document.getElementById('dim1Val');
 const dim2Label = document.getElementById('dim2Label');
@@ -61,8 +68,6 @@ const progressBar = document.getElementById('progressBar');
 const maxVolumeVal = document.getElementById('maxVolumeVal');
 const btnOptimize = document.getElementById('btnOptimize');
 
-// Acordeón de teoría
-const theoryAccordion = document.getElementById('theoryAccordion');
 
 // Overlays del Visor 3D
 const activeShapeTag = document.getElementById('activeShapeTag');
@@ -73,8 +78,8 @@ const threeLoading = document.getElementById('threeLoading');
 
 // --- VARIABLES DE THREE.JS ---
 let scene, camera, renderer, controls;
-let containerMesh, edgesLine;
-const visualScale = 0.25; // Factor de escala para que se vea bien en el visor (1 cm = 0.25 unidades 3D)
+let individualGroup; // Contenedor para la vista individual
+const visualScale = 0.25; // 1 cm = 0.25 unidades 3D
 
 // Materiales de Three.js
 let glassMaterial, glowWireframeMaterial;
@@ -83,7 +88,7 @@ let glassMaterial, glowWireframeMaterial;
 document.addEventListener('DOMContentLoaded', () => {
     initThree();
     setupEventListeners();
-    recalculateLimits();
+    recalculateLimits(); // No-op elegante para actualizar etiquetas iniciales
     updateApp();
     
     // Ocultar el loading indicator del 3D una vez inicializado
@@ -100,16 +105,15 @@ function initThree() {
     
     // 1. Escena
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090c13);
-    // Niebla sutil para profundidad
-    scene.fog = new THREE.FogExp2(0x090c13, 0.08);
+    scene.background = new THREE.Color(0x060913);
+    scene.fog = new THREE.FogExp2(0x060913, 0.05);
 
     // 2. Cámara
     camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
     camera.position.set(10, 8, 12);
 
     // 3. Renderizador
-    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false });
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
@@ -119,47 +123,52 @@ function initThree() {
     controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
-    controls.maxPolarAngle = Math.PI / 2 + 0.05; // No permitir ver debajo del suelo
+    controls.maxPolarAngle = Math.PI / 2 + 0.05; // Restringir vista subterránea
     controls.minDistance = 3;
-    controls.maxDistance = 30;
+    controls.maxDistance = 35;
+    controls.target.set(0, 2, 0);
 
-    // 5. Iluminación Premium (Estilo Estudio de Diseño)
-    const ambientLight = new THREE.AmbientLight(0x1a2436, 1.5);
+    // 5. Iluminación Premium
+    const ambientLight = new THREE.AmbientLight(0x111625, 1.8);
     scene.add(ambientLight);
 
-    // Luz clave principal (cálida / blanca suave)
-    const mainLight = new THREE.DirectionalLight(0xffffff, 1.2);
-    mainLight.position.set(8, 12, 6);
+    // Luz clave principal
+    const mainLight = new THREE.DirectionalLight(0xffffff, 1.3);
+    mainLight.position.set(12, 18, 8);
     mainLight.castShadow = true;
     mainLight.shadow.mapSize.width = 2048;
     mainLight.shadow.mapSize.height = 2048;
-    mainLight.shadow.bias = -0.001;
+    mainLight.shadow.bias = -0.0005;
     scene.add(mainLight);
 
-    // Luz de relleno azulada desde atrás
-    const fillLight = new THREE.DirectionalLight(0x00f0ff, 0.8);
-    fillLight.position.set(-8, 5, -6);
+    // Luz de relleno lateral (azul eléctrico)
+    const fillLight = new THREE.DirectionalLight(0x00f0ff, 0.9);
+    fillLight.position.set(-12, 8, -8);
     scene.add(fillLight);
 
-    // Luz de realce morada desde abajo para toques estéticos cyberpunk
-    const rimLight = new THREE.PointLight(0xbd00ff, 2.5, 15);
-    rimLight.position.set(0, -1, 0);
+    // Luz de realce (morada cyberpunk) desde abajo
+    const rimLight = new THREE.PointLight(0xbd00ff, 3, 20);
+    rimLight.position.set(0, -2, 0);
     scene.add(rimLight);
 
-    // 6. Suelo / Grilla de Referencia Neon
-    const gridHelper = new THREE.GridHelper(30, 30, 0x00f0ff, 0x1d283d);
+    // Luz de realce adicional para modo comparación
+    const rimLight2 = new THREE.PointLight(0x00e676, 2, 20);
+    rimLight2.position.set(4, -1, 4);
+    scene.add(rimLight2);
+
+    // 6. Grilla base de neon
+    const gridHelper = new THREE.GridHelper(40, 40, 0x00f0ff, 0x141a29);
     gridHelper.position.y = 0;
-    // Modificar ligeramente la opacidad del material de la grilla
     gridHelper.material.transparent = true;
-    gridHelper.material.opacity = 0.4;
+    gridHelper.material.opacity = 0.35;
     scene.add(gridHelper);
 
-    // Espejo sutil / Suelo reflectante ficticio
-    const floorGeo = new THREE.PlaneGeometry(30, 30);
+    // Suelo reflectante
+    const floorGeo = new THREE.PlaneGeometry(45, 45);
     const floorMat = new THREE.MeshStandardMaterial({
-        color: 0x080b11,
-        roughness: 0.8,
-        metalness: 0.1,
+        color: 0x060913,
+        roughness: 0.85,
+        metalness: 0.2,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -167,51 +176,47 @@ function initThree() {
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // 7. Materiales del Recipiente (Cristal Tecnológico Holográfico)
+    // 7. Materiales del Cristal Translúcido (Color Vibrante)
     glassMaterial = new THREE.MeshPhysicalMaterial({
         color: 0x00f0ff,
         transparent: true,
-        opacity: 0.35,
-        transmission: 0.7, // Translucidez física
-        roughness: 0.1,
-        metalness: 0.15,
+        opacity: 0.65, // Color más sólido e intenso
+        transmission: 0.40, // Menor transmisión para que el color sea rico y saturado
+        roughness: 0.15,
+        metalness: 0.25, // Brillo metálico para resaltar la forma
         clearcoat: 1.0,
         clearcoatRoughness: 0.05,
         side: THREE.DoubleSide,
-        depthWrite: false, // Previene artefactos de renderizado en caras traseras transparentes
+        depthWrite: false,
     });
 
     glowWireframeMaterial = new THREE.LineBasicMaterial({
         color: 0x00f0ff,
         transparent: true,
-        opacity: 0.8,
-        linewidth: 2 // Nota: linewidth > 1 usualmente no se renderiza en WebGL debido a restricciones del driver, se usa EdgesGeometry
+        opacity: 0.95, // Bordes neón muy brillantes
     });
 
-    // 8. Crear contenedores vacíos para la malla
-    containerMesh = new THREE.Mesh();
-    edgesLine = new THREE.LineSegments();
-    scene.add(containerMesh);
-    scene.add(edgesLine);
+    // 8. Crear contenedores vacíos para mallas
+    individualGroup = new THREE.Group();
+    scene.add(individualGroup);
 
     // 9. Loop de Animación
     animate();
 
-    // Redimensionado del canvas
     window.addEventListener('resize', onWindowResize);
 }
 
 function animate() {
     requestAnimationFrame(animate);
 
-    // Rotación automática si está activada
-    if (isAutoRotating && containerMesh) {
-        containerMesh.rotation.y += 0.005;
-        edgesLine.rotation.y += 0.005;
+    // Rotación del modelo
+    if (isAutoRotating) {
+        individualGroup.rotation.y += 0.005;
     }
 
     controls.update();
     renderer.render(scene, camera);
+
 }
 
 function onWindowResize() {
@@ -222,58 +227,30 @@ function onWindowResize() {
     renderer.setSize(container.clientWidth, container.clientHeight);
 }
 
-// --- LÓGICA Y CÁLCULOS MATEMÁTICOS ---
-
+// --- CONFIGURACIÓN DE EVENTOS ---
 function setupEventListeners() {
-    // Input del Área de Superficie
-    materialInput.addEventListener('input', () => {
-        let value = parseFloat(materialInput.value);
-        if (isNaN(value) || value < 100) value = 100;
-        if (value > 10000) value = 10000;
-        
-        S = value;
-        recalculateLimits();
-        updateApp();
-    });
-
-    materialInput.addEventListener('blur', () => {
-        if (materialInput.value === '' || parseFloat(materialInput.value) < 100) {
-            materialInput.value = 100;
-            S = 100;
-            recalculateLimits();
-            updateApp();
-        }
-    });
-
-    // Cambiar de figura geométrica
+    // Selección de figuras
     shapeCards.forEach(card => {
         card.addEventListener('click', () => {
             shapeCards.forEach(c => c.classList.remove('active'));
             card.classList.add('active');
             activeShape = card.dataset.shape;
             
-            // Actualizar etiqueta flotante 3D
+            // Actualizar etiqueta del visor
             const namesMap = {
                 sphere: 'Esfera',
-                cylinder: 'Cilindro Cerrado',
-                cone: 'Cono con Base',
-                prism: 'Prisma Rectangular (Base Cuadrada)'
+                cylinder: 'Cilindro',
+                cone: 'Cono',
+                prism: 'Prisma Cuadrado'
             };
             activeShapeTag.textContent = namesMap[activeShape];
 
-            // Mostrar/Ocultar paneles de control correspondientes
+            // Paneles
             controlSphere.style.display = activeShape === 'sphere' ? 'block' : 'none';
             controlCylinder.style.display = activeShape === 'cylinder' ? 'block' : 'none';
             controlCone.style.display = activeShape === 'cone' ? 'block' : 'none';
             controlPrism.style.display = activeShape === 'prism' ? 'block' : 'none';
 
-            // Mostrar/Ocultar fórmulas teóricas
-            theorySphere.style.display = activeShape === 'sphere' ? 'block' : 'none';
-            theoryCylinder.style.display = activeShape === 'cylinder' ? 'block' : 'none';
-            theoryCone.style.display = activeShape === 'cone' ? 'block' : 'none';
-            theoryPrism.style.display = activeShape === 'prism' ? 'block' : 'none';
-
-            // Habilitar/Deshabilitar botón de optimizar (esfera siempre está al 100%)
             if (activeShape === 'sphere') {
                 btnOptimize.classList.add('disabled');
             } else {
@@ -284,29 +261,44 @@ function setupEventListeners() {
         });
     });
 
-    // Sliders
-    cylinderSlider.addEventListener('input', (e) => {
+    // Sliders de Esfera
+    sphereSlider.addEventListener('input', (e) => {
+        state.sphere.r = parseFloat(e.target.value);
+        updateApp();
+    });
+
+    // Sliders de Cilindro
+    cylinderRadiusSlider.addEventListener('input', (e) => {
         state.cylinder.r = parseFloat(e.target.value);
         updateApp();
     });
+    cylinderHeightSlider.addEventListener('input', (e) => {
+        state.cylinder.h = parseFloat(e.target.value);
+        updateApp();
+    });
 
-    coneSlider.addEventListener('input', (e) => {
+    // Sliders de Cono
+    coneRadiusSlider.addEventListener('input', (e) => {
         state.cone.r = parseFloat(e.target.value);
         updateApp();
     });
-
-    prismSlider.addEventListener('input', (e) => {
-        state.prism.x = parseFloat(e.target.value);
+    coneHeightSlider.addEventListener('input', (e) => {
+        state.cone.h = parseFloat(e.target.value);
         updateApp();
     });
 
-    // Acordeón de teoría
-    theoryAccordion.addEventListener('click', (e) => {
-        // Solo alternar si se hace click en la cabecera
-        if (e.target.closest('.theory-title')) {
-            theoryAccordion.classList.toggle('expanded');
-        }
+    // Sliders de Prisma
+    prismWidthSlider.addEventListener('input', (e) => {
+        state.prism.x = parseFloat(e.target.value);
+        updateApp();
     });
+    prismHeightSlider.addEventListener('input', (e) => {
+        state.prism.y = parseFloat(e.target.value);
+        updateApp();
+    });
+
+
+
 
     // Botones Flotantes del Visor
     btnAutoRotate.addEventListener('click', () => {
@@ -317,113 +309,75 @@ function setupEventListeners() {
     btnResetCamera.addEventListener('click', () => {
         controls.reset();
         camera.position.set(10, 8, 12);
-        controls.target.set(0, 2, 0); // apuntar un poco más arriba del suelo
+        controls.target.set(0, 2, 0);
     });
 
     btnWireframe.addEventListener('click', () => {
         isWireframeOnly = !isWireframeOnly;
         btnWireframe.classList.toggle('active', isWireframeOnly);
         
-        // Actualizar material de Three.js
         if (isWireframeOnly) {
-            glassMaterial.opacity = 0.05;
+            glassMaterial.opacity = 0.03;
             glassMaterial.transmission = 0;
             glassMaterial.depthWrite = true;
         } else {
-            glassMaterial.opacity = 0.35;
-            glassMaterial.transmission = 0.7;
+            glassMaterial.opacity = 0.65;
+            glassMaterial.transmission = 0.40;
             glassMaterial.depthWrite = false;
         }
         
-        // Cambiar icono
         const icon = btnWireframe.querySelector('i');
-        if (isWireframeOnly) {
-            icon.className = 'fa-solid fa-border-none';
-        } else {
-            icon.className = 'fa-solid fa-border-all';
-        }
+        icon.className = isWireframeOnly ? 'fa-solid fa-border-none' : 'fa-solid fa-border-all';
     });
 
-    // Botón de Auto-Optimización
+    // Botón de Auto-Optimización (Mantiene el área actual constante)
     btnOptimize.addEventListener('click', () => {
         if (activeShape === 'sphere') return;
         
-        let targetVal = 0;
-        let slider = null;
-        let stateKey = '';
+        // Generar sólido con medidas que maximizan el volumen con un area superficial fija de 1500 cm^2
+        const currentArea = 1500;
+        
+        let targets = [];
 
         if (activeShape === 'cylinder') {
-            targetVal = Math.sqrt(S / (6 * Math.PI)); // R óptimo
-            slider = cylinderSlider;
-            stateKey = 'r';
+            const rOpt = Math.sqrt(currentArea / (6 * Math.PI));
+            const hOpt = 2 * rOpt;
+            
+            targets.push({ slider: cylinderRadiusSlider, stateKey: 'r', startVal: state.cylinder.r, targetVal: rOpt });
+            targets.push({ slider: cylinderHeightSlider, stateKey: 'h', startVal: state.cylinder.h, targetVal: hOpt });
+            
         } else if (activeShape === 'cone') {
-            targetVal = Math.sqrt(S / (4 * Math.PI)); // R óptimo
-            slider = coneSlider;
-            stateKey = 'r';
+            const rOpt = Math.sqrt(currentArea / (4 * Math.PI));
+            const hOpt = rOpt * Math.sqrt(8);
+            
+            targets.push({ slider: coneRadiusSlider, stateKey: 'r', startVal: state.cone.r, targetVal: rOpt });
+            targets.push({ slider: coneHeightSlider, stateKey: 'h', startVal: state.cone.h, targetVal: hOpt });
+            
         } else if (activeShape === 'prism') {
-            targetVal = Math.sqrt(S / 6); // x óptimo
-            slider = prismSlider;
-            stateKey = 'x';
+            const xOpt = Math.sqrt(currentArea / 6);
+            const yOpt = xOpt;
+            
+            targets.push({ slider: prismWidthSlider, stateKey: 'x', startVal: state.prism.x, targetVal: xOpt });
+            targets.push({ slider: prismHeightSlider, stateKey: 'y', startVal: state.prism.y, targetVal: yOpt });
         }
 
-        // Animación fluida para deslizar hacia el valor óptimo
-        animateSliderTo(slider, stateKey, targetVal);
+        animateToOptimal(targets);
     });
 }
 
-// Recalcular los límites máximos y mínimos de los sliders según el material S disponible
+// Actualizar los badges informativos iniciales de los sliders
 function recalculateLimits() {
-    // 1. Cilindro: R_max = sqrt(S / 2pi)
-    const cylRMax = Math.sqrt(S / (2 * Math.PI));
-    // Rango seguro: 5% a 97% del máximo
-    const cylMin = Math.max(0.5, cylRMax * 0.05);
-    const cylMax = cylRMax * 0.97;
-    
-    cylinderSlider.min = cylMin.toFixed(2);
-    cylinderSlider.max = cylMax.toFixed(2);
-    cylinderMinLabel.textContent = cylMin.toFixed(1) + ' cm';
-    cylinderMaxLabel.textContent = cylMax.toFixed(1) + ' cm';
-    
-    // Ajustar valor si se sale de rango
-    if (state.cylinder.r > cylMax || state.cylinder.r < cylMin) {
-        state.cylinder.r = Math.sqrt(S / (6 * Math.PI)); // Resetear al óptimo
-    }
-    cylinderSlider.value = state.cylinder.r.toFixed(2);
-
-    // 2. Cono: R_max = sqrt(S / 2pi) (para asegurar L > R)
-    const coneRMax = Math.sqrt(S / (2 * Math.PI));
-    const coneMin = Math.max(0.5, coneRMax * 0.05);
-    const coneMax = coneRMax * 0.95; // 95% para evitar inestabilidad en la generatriz
-    
-    coneSlider.min = coneMin.toFixed(2);
-    coneSlider.max = coneMax.toFixed(2);
-    coneMinLabel.textContent = coneMin.toFixed(1) + ' cm';
-    coneMaxLabel.textContent = coneMax.toFixed(1) + ' cm';
-    
-    if (state.cone.r > coneMax || state.cone.r < coneMin) {
-        state.cone.r = Math.sqrt(S / (4 * Math.PI)); // Resetear al óptimo
-    }
-    coneSlider.value = state.cone.r.toFixed(2);
-
-    // 3. Prisma: x_max = sqrt(S / 2)
-    const prismXMax = Math.sqrt(S / 2);
-    const prismMin = Math.max(0.5, prismXMax * 0.05);
-    const prismMax = prismXMax * 0.97;
-    
-    prismSlider.min = prismMin.toFixed(2);
-    prismSlider.max = prismMax.toFixed(2);
-    prismMinLabel.textContent = prismMin.toFixed(1) + ' cm';
-    prismMaxLabel.textContent = prismMax.toFixed(1) + ' cm';
-    
-    if (state.prism.x > prismMax || state.prism.x < prismMin) {
-        state.prism.x = Math.sqrt(S / 6); // Resetear al óptimo
-    }
-    prismSlider.value = state.prism.x.toFixed(2);
+    sphereValBadge.textContent = state.sphere.r.toFixed(1) + ' cm';
+    cylinderRadiusVal.textContent = state.cylinder.r.toFixed(1) + ' cm';
+    cylinderHeightVal.textContent = state.cylinder.h.toFixed(1) + ' cm';
+    coneRadiusVal.textContent = state.cone.r.toFixed(1) + ' cm';
+    coneHeightVal.textContent = state.cone.h.toFixed(1) + ' cm';
+    prismWidthVal.textContent = state.prism.x.toFixed(1) + ' cm';
+    prismHeightVal.textContent = state.prism.y.toFixed(1) + ' cm';
 }
 
-// Función para animar el slider hacia el óptimo matemáticamente
-function animateSliderTo(slider, stateKey, targetVal) {
-    const startVal = parseFloat(slider.value);
+// Animación concurrente de múltiples sliders hacia el óptimo (con área constante)
+function animateToOptimal(targets) {
     const duration = 800; // ms
     const startTime = performance.now();
 
@@ -431,12 +385,14 @@ function animateSliderTo(slider, stateKey, targetVal) {
         const elapsed = now - startTime;
         const progress = Math.min(elapsed / duration, 1);
         
-        // Easing de desaceleración (easeOutCubic)
+        // Easing de desaceleración cubic-out
         const ease = 1 - Math.pow(1 - progress, 3);
-        const currentVal = startVal + (targetVal - startVal) * ease;
         
-        slider.value = currentVal.toFixed(2);
-        state[activeShape][stateKey] = currentVal;
+        targets.forEach(t => {
+            const currentVal = t.startVal + (t.targetVal - t.startVal) * ease;
+            t.slider.value = currentVal.toFixed(2);
+            state[activeShape][t.stateKey] = currentVal;
+        });
         
         updateApp();
 
@@ -447,161 +403,85 @@ function animateSliderTo(slider, stateKey, targetVal) {
     requestAnimationFrame(step);
 }
 
-// Actualiza todas las métricas, textos de la UI y deforma la figura en 3D
+// --- ACTUALIZACIÓN GLOBAL DE MÉTRICAS Y MALLAS ---
 function updateApp() {
-    let V = 0;
-    let V_opt = 0;
-    let dim1 = 0, dim2 = 0, dim3 = 0, dim4 = 0;
-    let label1 = '', label2 = '', label3 = '', label4 = '';
+    // 1. Limpiar grupos 3D
+    clearGroup(individualGroup);
 
-    // Color del material 3D según la figura seleccionada
+    // Color del cristal reflectante según la figura activa
     const colorsMap = {
-        sphere: 0x00f0ff,   // Cian
-        cylinder: 0x00e676, // Verde
-        cone: 0xffb300,     // Amarillo/Dorado
-        prism: 0xbd00ff    // Morado/Magenta
+        sphere: 0x00f0ff,
+        cylinder: 0x00e676,
+        cone: 0xffb300,
+        prism: 0xbd00ff
     };
-    glassMaterial.color.setHex(colorsMap[activeShape]);
-    glowWireframeMaterial.color.setHex(colorsMap[activeShape]);
-
-    if (activeShape === 'sphere') {
-        // Esfera
-        const r = Math.sqrt(S / (4 * Math.PI));
-        V = (4 / 3) * Math.PI * Math.pow(r, 3);
-        V_opt = V; // La esfera es siempre su propio óptimo
-
-        dim1 = r;
-        dim2 = 2 * r; // Diámetro
-        dim3 = 0; // Sin base individual
-        dim4 = S; // Toda la superficie es lateral/total
-
-        label1 = 'Radio (R)';
-        label2 = 'Diámetro (D)';
-        label3 = 'Área Base';
-        label4 = 'Área Superficial';
-
-        // Actualizar UI badges
-        dim1Val.innerHTML = `${dim1.toFixed(2)} <span class="unit">cm</span>`;
-        dim2Val.innerHTML = `${dim2.toFixed(2)} <span class="unit">cm</span>`;
-        dim3Val.innerHTML = `N/A`;
-        dim4Val.innerHTML = `${dim4.toFixed(1)} <span class="unit">cm²</span>`;
-
-        update3DShape('sphere', r);
-
-    } else if (activeShape === 'cylinder') {
-        // Cilindro
-        const r = state.cylinder.r;
-        cylinderValBadge.textContent = r.toFixed(1) + ' cm';
+    
+glassMaterial.color.setHex(colorsMap[activeShape]);
+        glowWireframeMaterial.color.setHex(colorsMap[activeShape]);
         
-        // H = (S - 2pi R^2) / 2pi R
-        const h = (S - 2 * Math.PI * r * r) / (2 * Math.PI * r);
-        V = Math.PI * r * r * h;
+        // Calcular datos métricos de la forma activa
+        const metrics = calculateMetrics(activeShape);
+        
+        // Actualizar UI lateral (badge superior de área e indicadores de volumen)
+        totalAreaBadge.textContent = metrics.S_total.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        volumeDisplay.textContent = `${metrics.V.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm³`;
+        volumeLitersDisplay.textContent = `${(metrics.V / 1000).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Litros`;
 
-        // Óptimo: H = 2R => R_opt = sqrt(S/6pi)
-        const rOpt = Math.sqrt(S / (6 * Math.PI));
-        const hOpt = 2 * rOpt;
-        V_opt = Math.PI * rOpt * rOpt * hOpt;
+        // Sincronizar valorbadges deslizadores
+        if (activeShape === 'sphere') {
+            sphereValBadge.textContent = state.sphere.r.toFixed(1) + ' cm';
+        } else if (activeShape === 'cylinder') {
+            cylinderRadiusVal.textContent = state.cylinder.r.toFixed(1) + ' cm';
+            cylinderHeightVal.textContent = state.cylinder.h.toFixed(1) + ' cm';
+        } else if (activeShape === 'cone') {
+            coneRadiusVal.textContent = state.cone.r.toFixed(1) + ' cm';
+            coneHeightVal.textContent = state.cone.h.toFixed(1) + ' cm';
+        } else if (activeShape === 'prism') {
+            prismWidthVal.textContent = state.prism.x.toFixed(1) + ' cm';
+            prismHeightVal.textContent = state.prism.y.toFixed(1) + ' cm';
+        }
 
-        dim1 = r;
-        dim2 = h;
-        dim3 = 2 * Math.PI * r * r; // Área de las 2 tapas
-        dim4 = 2 * Math.PI * r * h; // Área de la pared lateral
+        dim1Val.innerHTML = `${metrics.dim1.toFixed(2)} <span class="unit">cm</span>`;
+        dim2Val.innerHTML = `${metrics.dim2 !== null ? metrics.dim2.toFixed(2) : '--'} <span class="unit">cm</span>`;
+        dim3Val.innerHTML = `${metrics.dim3 !== null ? metrics.dim3.toFixed(1) : 'N/A'} <span class="unit">cm²</span>`;
+        dim4Val.innerHTML = `${metrics.dim4.toFixed(1)} <span class="unit">cm²</span>`;
 
-        label1 = 'Radio (R)';
-        label2 = 'Altura (H)';
-        label3 = 'Área Tapas (A<sub>b</sub>)';
-        label4 = 'Área Lateral (A<sub>l</sub>)';
+        dim1Label.textContent = metrics.label1;
+        dim2Label.textContent = metrics.label2;
+        dim3Label.innerHTML = metrics.label3;
+        dim4Label.innerHTML = metrics.label4;
 
-        dim1Val.innerHTML = `${dim1.toFixed(2)} <span class="unit">cm</span>`;
-        dim2Val.innerHTML = `${dim2.toFixed(2)} <span class="unit">cm</span>`;
-        dim3Val.innerHTML = `${dim3.toFixed(1)} <span class="unit">cm²</span>`;
-        dim4Val.innerHTML = `${dim4.toFixed(1)} <span class="unit">cm²</span>`;
+        // Barra de eficiencia dinámica (para el área de superficie actual)
+        const efficiency = Math.min(100, (metrics.V / metrics.V_opt) * 100);
+        efficiencyPercent.textContent = `${efficiency.toFixed(0)}%`;
+        progressBar.style.width = `${efficiency}%`;
+        maxVolumeVal.textContent = `${metrics.V_opt.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm³`;
+        updateProgressBarColor(efficiency);
 
-        update3DShape('cylinder', r, h);
+        // Renderizar figura en la vista individual (centrada en 0,0,0)
+        buildMorphMesh(individualGroup, activeShape, metrics.p1, metrics.p2, 1.0);
+}
 
-    } else if (activeShape === 'cone') {
-        // Cono
-        const r = state.cone.r;
-        coneValBadge.textContent = r.toFixed(1) + ' cm';
-
-        // L = (S / pi R) - R
-        const L = (S / (Math.PI * r)) - r;
-        // H = sqrt(L^2 - R^2)
-        const h = Math.sqrt(Math.max(0, L * L - r * r));
-        V = (1 / 3) * Math.PI * r * r * h;
-
-        // Óptimo: L = 3R => R_opt = sqrt(S/4pi)
-        const rOpt = Math.sqrt(S / (4 * Math.PI));
-        const L_opt = 3 * rOpt;
-        const hOpt = Math.sqrt(L_opt * L_opt - rOpt * rOpt);
-        V_opt = (1 / 3) * Math.PI * rOpt * rOpt * hOpt;
-
-        dim1 = r;
-        dim2 = h;
-        dim3 = Math.PI * r * r; // Área de la base circular
-        dim4 = Math.PI * r * L; // Área lateral cónica
-
-        label1 = 'Radio (R)';
-        label2 = 'Altura (H)';
-        label3 = 'Área Base (A<sub>b</sub>)';
-        label4 = 'Área Lateral (A<sub>l</sub>)';
-
-        dim1Val.innerHTML = `${dim1.toFixed(2)} <span class="unit">cm</span>`;
-        dim2Val.innerHTML = `${dim2.toFixed(2)} <span class="unit">cm</span>`;
-        dim3Val.innerHTML = `${dim3.toFixed(1)} <span class="unit">cm²</span>`;
-        dim4Val.innerHTML = `${dim4.toFixed(1)} <span class="unit">cm²</span>`;
-
-        update3DShape('cone', r, h);
-
-    } else if (activeShape === 'prism') {
-        // Prisma Rectangular (Base Cuadrada)
-        const x = state.prism.x;
-        prismValBadge.textContent = x.toFixed(1) + ' cm';
-
-        // y = (S - 2x^2) / 4x
-        const y = (S - 2 * x * x) / (4 * x);
-        V = x * x * y;
-
-        // Óptimo: y = x (Cubo perfecto) => x_opt = sqrt(S / 6)
-        const xOpt = Math.sqrt(S / 6);
-        V_opt = Math.pow(xOpt, 3);
-
-        dim1 = x;
-        dim2 = y;
-        dim3 = 2 * x * x; // Área de base + tapa
-        dim4 = 4 * x * y; // Área de las 4 caras laterales
-
-        label1 = 'Lado Base (x)';
-        label2 = 'Altura (y)';
-        label3 = 'Bases (2 × x²)';
-        label4 = 'Paredes (4 × xy)';
-
-        dim1Val.innerHTML = `${dim1.toFixed(2)} <span class="unit">cm</span>`;
-        dim2Val.innerHTML = `${dim2.toFixed(2)} <span class="unit">cm</span>`;
-        dim3Val.innerHTML = `${dim3.toFixed(1)} <span class="unit">cm²</span>`;
-        dim4Val.innerHTML = `${dim4.toFixed(1)} <span class="unit">cm²</span>`;
-
-        update3DShape('prism', x, y);
+// Limpiar hijos de un grupo de Three.js y liberar memoria de geometrías
+function clearGroup(group) {
+    while (group.children.length > 0) {
+        const obj = group.children[0];
+        if (obj instanceof THREE.Group) {
+            clearGroup(obj);
+        } else {
+            if (obj.geometry) obj.geometry.dispose();
+            if (Array.isArray(obj.material)) {
+                obj.material.forEach(m => m.dispose());
+            } else if (obj.material) {
+                obj.material.dispose();
+            }
+        }
+        group.remove(obj);
     }
+}
 
-    // Actualizar etiquetas dinámicas de dimensiones
-    dim1Label.textContent = label1;
-    dim2Label.textContent = label2;
-    dim3Label.innerHTML = label3;
-    dim4Label.innerHTML = label4;
-
-    // --- CARGAR MÉTRIQUES DE VOLUMEN ---
-    volumeDisplay.textContent = `${V.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm³`;
-    const liters = V / 1000;
-    volumeLitersDisplay.textContent = `${liters.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Litros`;
-
-    // --- BARRA DE EFICIENCIA ---
-    const efficiency = Math.min(100, (V / V_opt) * 100);
-    efficiencyPercent.textContent = `${efficiency.toFixed(0)}%`;
-    progressBar.style.width = `${efficiency}%`;
-    maxVolumeVal.textContent = `${V_opt.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm³`;
-
-    // Cambiar color de barra según eficiencia
+// Colores de la barra de progreso
+function updateProgressBarColor(efficiency) {
     if (efficiency >= 95) {
         progressBar.style.background = 'linear-gradient(to right, #00f0ff, #00e676)';
         progressBar.style.boxShadow = '0 0 10px rgba(0, 230, 118, 0.5)';
@@ -614,60 +494,490 @@ function updateApp() {
     }
 }
 
-// --- ACTUALIZACIÓN DE GEOMETRÍA EN 3D ---
-function update3DShape(shape, p1, p2) {
-    if (!scene) return;
-
-    // Eliminar geometrías anteriores
-    if (containerMesh.geometry) containerMesh.geometry.dispose();
-    if (edgesLine.geometry) edgesLine.geometry.dispose();
-
-    let newGeo;
+// --- CÁLCULO INDEPENDIENTE DE ÁREA Y VOLUMEN ---
+function calculateMetrics(shape) {
+    let V = 0, S_total = 0, V_opt = 0;
+    let p1 = 0, p2 = 0;
+    let dim1 = 0, dim2 = null, dim3 = null, dim4 = 0;
+    let label1 = '', label2 = '', label3 = '', label4 = '';
 
     if (shape === 'sphere') {
-        const visualR = p1 * visualScale;
-        newGeo = new THREE.SphereGeometry(visualR, 48, 48);
-        
-        // Centrar esfera en y = R para que descanse sobre la grilla
-        containerMesh.position.y = visualR;
-        edgesLine.position.y = visualR;
+        const r = state.sphere.r;
+        S_total = 4 * Math.PI * r * r;
+        V = (4 / 3) * Math.PI * Math.pow(r, 3);
+        V_opt = V; // Esfera es óptimo por definición
+        p1 = r;
+        dim1 = r;
+        dim2 = 2 * r;
+        dim3 = 0;
+        dim4 = S_total;
+
+        label1 = 'Radio (R)';
+        label2 = 'Diámetro (D)';
+        label3 = 'Área Base';
+        label4 = 'Área Superficial';
 
     } else if (shape === 'cylinder') {
-        const visualR = p1 * visualScale;
-        const visualH = p2 * visualScale;
-        newGeo = new THREE.CylinderGeometry(visualR, visualR, visualH, 48);
-        
-        // Centrar cilindro para descansar sobre la grilla (y = H/2)
-        containerMesh.position.y = visualH / 2;
-        edgesLine.position.y = visualH / 2;
+        const r = state.cylinder.r;
+        const h = state.cylinder.h;
+        S_total = 2 * Math.PI * r * r + 2 * Math.PI * r * h;
+        V = Math.PI * r * r * h;
+
+        // Lagrange óptimo equivalente para este área S_total
+        const rOpt = Math.sqrt(S_total / (6 * Math.PI));
+        const hOpt = 2 * rOpt;
+        V_opt = Math.PI * rOpt * rOpt * hOpt;
+
+        p1 = r;
+        p2 = h;
+        dim1 = r;
+        dim2 = h;
+        dim3 = 2 * Math.PI * r * r; 
+        dim4 = 2 * Math.PI * r * h; 
+
+        label1 = 'Radio (R)';
+        label2 = 'Altura (H)';
+        label3 = 'Área Tapas (A<sub>b</sub>)';
+        label4 = 'Área Lateral (A<sub>l</sub>)';
 
     } else if (shape === 'cone') {
-        const visualR = p1 * visualScale;
-        const visualH = p2 * visualScale;
-        newGeo = new THREE.ConeGeometry(visualR, visualH, 48);
-        
-        // Centrar cono para descansar sobre la grilla (y = H/2)
-        containerMesh.position.y = visualH / 2;
-        edgesLine.position.y = visualH / 2;
+        const r = state.cone.r;
+        const h = state.cone.h;
+        const L = Math.sqrt(r * r + h * h);
+        S_total = Math.PI * r * r + Math.PI * r * L;
+        V = (1 / 3) * Math.PI * r * r * h;
+
+        // Lagrange óptimo equivalente para este área S_total
+        const rOpt = Math.sqrt(S_total / (4 * Math.PI));
+        const hOpt = rOpt * Math.sqrt(8);
+        V_opt = (1 / 3) * Math.PI * rOpt * rOpt * hOpt;
+
+        p1 = r;
+        p2 = h;
+        dim1 = r;
+        dim2 = h;
+        dim3 = Math.PI * r * r; 
+        dim4 = Math.PI * r * L; 
+
+        label1 = 'Radio (R)';
+        label2 = 'Altura (H)';
+        label3 = 'Área Base (A<sub>b</sub>)';
+        label4 = 'Área Lateral (A<sub>l</sub>)';
 
     } else if (shape === 'prism') {
-        const visualX = p1 * visualScale;
-        const visualY = p2 * visualScale;
-        newGeo = new THREE.BoxGeometry(visualX, visualY, visualX);
-        
-        // Centrar prisma para descansar sobre la grilla (y = y/2)
-        containerMesh.position.y = visualY / 2;
-        edgesLine.position.y = visualY / 2;
+        const x = state.prism.x;
+        const y = state.prism.y;
+        S_total = 2 * x * x + 4 * x * y;
+        V = x * x * y;
+
+        // Lagrange óptimo equivalente para este área S_total
+        const xOpt = Math.sqrt(S_total / 6);
+        V_opt = Math.pow(xOpt, 3);
+
+        p1 = x;
+        p2 = y;
+        dim1 = x;
+        dim2 = y;
+        dim3 = 2 * x * x; 
+        dim4 = 4 * x * y; 
+
+        label1 = 'Lado Base (x)';
+        label2 = 'Altura (y)';
+        label3 = 'Bases (2 × x²)';
+        label4 = 'Paredes (4 × xy)';
     }
 
-    // Aplicar nuevas geometrías
-    containerMesh.geometry = newGeo;
-    containerMesh.material = glassMaterial;
-    containerMesh.castShadow = true;
-    containerMesh.receiveShadow = true;
+    return { V, S_total, V_opt, p1, p2, dim1, dim2, dim3, dim4, label1, label2, label3, label4 };
+}
 
-    // Crear las líneas de contorno neon
-    const edgesGeo = new THREE.EdgesGeometry(newGeo);
-    edgesLine.geometry = edgesGeo;
-    edgesLine.material = glowWireframeMaterial;
+// --- CONSTRUCTOR 3D HOLOGRÁFICO CON MORFOSIS (PLEGADO) ---
+function buildMorphMesh(group, shape, p1, p2, t, customGlassMat = null, customWireMat = null) {
+    const glassMat = customGlassMat || glassMaterial;
+    const wireMat = customWireMat || glowWireframeMaterial;
+
+    const visualP1 = p1 * visualScale;
+    const visualP2 = p2 * visualScale;
+
+    if (shape === 'sphere') {
+        // --- MORFOSIS: PLANO A ESFERA ---
+        const segments = 32;
+        const geo = new THREE.BufferGeometry();
+        const positions = [];
+        const indices = [];
+
+        for (let i = 0; i <= segments; i++) {
+            const v = (i / segments) * Math.PI - Math.PI / 2; // Latitud: -pi/2 a pi/2
+            for (let j = 0; j <= segments; j++) {
+                const u = (j / segments) * 2 * Math.PI - Math.PI; // Longitud: -pi a pi
+                
+                // 1. Estado Plano (Lámina plana 2D)
+                const flatX = visualP1 * u;
+                const flatZ = visualP1 * v;
+                const flatY = 0;
+
+                // 2. Estado Sólido (Esfera)
+                const sphereX = visualP1 * Math.cos(v) * Math.cos(u);
+                const sphereZ = visualP1 * Math.cos(v) * Math.sin(u);
+                const sphereY = visualP1 * Math.sin(v) + visualP1;
+
+                // Interpolación
+                const x = (1 - t) * flatX + t * sphereX;
+                const z = (1 - t) * flatZ + t * sphereZ;
+                const y = (1 - t) * flatY + t * sphereY;
+
+                positions.push(x, y, z);
+            }
+        }
+
+        for (let i = 0; i < segments; i++) {
+            for (let j = 0; j < segments; j++) {
+                const a = i * (segments + 1) + j;
+                const b = i * (segments + 1) + j + 1;
+                const c = (i + 1) * (segments + 1) + j;
+                const d = (i + 1) * (segments + 1) + j + 1;
+
+                indices.push(a, c, b);
+                indices.push(b, c, d);
+            }
+        }
+
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+
+        const mesh = new THREE.Mesh(geo, glassMat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+
+        const edges = new THREE.EdgesGeometry(geo);
+        const line = new THREE.LineSegments(edges, wireMat);
+        group.add(line);
+
+    } else if (shape === 'cylinder') {
+        // --- MORFOSIS: PLANO A CILINDRO ---
+        const segments = 32;
+        
+        // 1. Cuerpo Lateral Curvado
+        const bodyGeo = new THREE.BufferGeometry();
+        const positions = [];
+        const indices = [];
+
+        const halfH = visualP2 / 2;
+
+        for (let i = 0; i <= segments; i++) {
+            const u = (i / segments) * 2 * Math.PI - Math.PI; 
+            for (let j = 0; j <= segments; j++) {
+                const yVal = (j / segments) * visualP2 - halfH; 
+                
+                // Plano
+                const flatX = visualP1 * u;
+                const flatZ = yVal;
+                const flatY = 0;
+
+                // Cilindro
+                const cylX = visualP1 * Math.sin(u);
+                const cylZ = visualP1 * Math.cos(u);
+                const cylY = yVal + halfH;
+
+                // Interpolación
+                const x = (1 - t) * flatX + t * cylX;
+                const z = (1 - t) * flatZ + t * cylZ;
+                const y = (1 - t) * flatY + t * cylY;
+
+                positions.push(x, y, z);
+            }
+        }
+
+        for (let i = 0; i < segments; i++) {
+            for (let j = 0; j < segments; j++) {
+                const a = i * (segments + 1) + j;
+                const b = i * (segments + 1) + j + 1;
+                const c = (i + 1) * (segments + 1) + j;
+                const d = (i + 1) * (segments + 1) + j + 1;
+
+                indices.push(a, c, b);
+                indices.push(b, c, d);
+            }
+        }
+
+        bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        bodyGeo.setIndex(indices);
+        bodyGeo.computeVertexNormals();
+
+        const bodyMesh = new THREE.Mesh(bodyGeo, glassMat);
+        bodyMesh.castShadow = true;
+        bodyMesh.receiveShadow = true;
+        group.add(bodyMesh);
+
+        const bodyEdges = new THREE.EdgesGeometry(bodyGeo);
+        const bodyLine = new THREE.LineSegments(bodyEdges, wireMat);
+        group.add(bodyLine);
+
+        // 2. Tapas Circulares
+        const capGeo = new THREE.CircleGeometry(visualP1, 32);
+
+        // Tapa Inferior
+        const bottomCapMesh = new THREE.Mesh(capGeo, glassMat);
+        bottomCapMesh.rotation.x = -Math.PI / 2;
+        bottomCapMesh.receiveShadow = true;
+        bottomCapMesh.position.set(0, 0, (1 - t) * (-halfH - visualP1));
+        group.add(bottomCapMesh);
+
+        const bottomEdges = new THREE.EdgesGeometry(capGeo);
+        const bottomLine = new THREE.LineSegments(bottomEdges, wireMat);
+        bottomCapMesh.add(bottomLine);
+
+        // Tapa Superior
+        const topCapMesh = new THREE.Mesh(capGeo, glassMat);
+        topCapMesh.rotation.x = -Math.PI / 2;
+        topCapMesh.receiveShadow = true;
+        topCapMesh.position.set(0, t * visualP2, (1 - t) * (halfH + visualP1));
+        group.add(topCapMesh);
+
+        const topEdges = new THREE.EdgesGeometry(capGeo);
+        const topLine = new THREE.LineSegments(topEdges, wireMat);
+        topCapMesh.add(topLine);
+
+    } else if (shape === 'cone') {
+        // --- MORFOSIS: SECTOR CIRCULAR A CONO ---
+        const segments = 32;
+        
+        // Generatriz L
+        const L = Math.sqrt(p1 * p1 + p2 * p2);
+        const visualL = L * visualScale;
+        
+        const theta0 = 2 * Math.PI * (p1 / L);
+
+        // 1. Cuerpo cónico
+        const coneBodyGeo = new THREE.BufferGeometry();
+        const positions = [];
+        const indices = [];
+
+        for (let i = 0; i <= segments; i++) {
+            const phi = (i / segments) * theta0 - theta0 / 2; 
+            for (let j = 0; j <= segments; j++) {
+                const rPrime = (j / segments) * visualL; 
+                
+                // Plano
+                const flatX = rPrime * Math.cos(phi);
+                const flatZ = rPrime * Math.sin(phi) + visualL / 2; 
+                const flatY = 0;
+
+                // Cono
+                const visualH = visualP2;
+                const cylAngle = phi * (2 * Math.PI / theta0); 
+                const radiusAtY = visualP1 * (rPrime / visualL); 
+
+                const coneX = radiusAtY * Math.cos(cylAngle);
+                const coneZ = radiusAtY * Math.sin(cylAngle);
+                const coneY = visualH * (1 - rPrime / visualL);
+
+                // Interpolación
+                const x = (1 - t) * flatX + t * coneX;
+                const z = (1 - t) * flatZ + t * coneZ;
+                const y = (1 - t) * flatY + t * coneY;
+
+                positions.push(x, y, z);
+            }
+        }
+
+        for (let i = 0; i < segments; i++) {
+            for (let j = 0; j < segments; j++) {
+                const a = i * (segments + 1) + j;
+                const b = i * (segments + 1) + j + 1;
+                const c = (i + 1) * (segments + 1) + j;
+                const d = (i + 1) * (segments + 1) + j + 1;
+
+                indices.push(a, c, b);
+                indices.push(b, c, d);
+            }
+        }
+
+        coneBodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        coneBodyGeo.setIndex(indices);
+        coneBodyGeo.computeVertexNormals();
+
+        const bodyMesh = new THREE.Mesh(coneBodyGeo, glassMat);
+        bodyMesh.castShadow = true;
+        bodyMesh.receiveShadow = true;
+        group.add(bodyMesh);
+
+        const bodyEdges = new THREE.EdgesGeometry(coneBodyGeo);
+        const bodyLine = new THREE.LineSegments(bodyEdges, wireMat);
+        group.add(bodyLine);
+
+        // 2. Base circular del cono
+        const baseGeo = new THREE.CircleGeometry(visualP1, 32);
+        const baseMesh = new THREE.Mesh(baseGeo, glassMat);
+        baseMesh.rotation.x = -Math.PI / 2;
+        baseMesh.receiveShadow = true;
+        baseMesh.position.set((1 - t) * (visualL + visualP1), 0, 0);
+        group.add(baseMesh);
+
+        const baseEdges = new THREE.EdgesGeometry(baseGeo);
+        const baseLine = new THREE.LineSegments(baseEdges, wireMat);
+        baseMesh.add(baseLine);
+
+    } else if (shape === 'prism') {
+        // --- MORFOSIS: RED ARTICULADA A PRISMA ---
+        const x = visualP1; // Lado de la base
+        const y = visualP2; // Altura
+
+        const faceGeomX = new THREE.PlaneGeometry(x, y); 
+        const faceGeomZ = new THREE.PlaneGeometry(y, x); 
+        const baseGeom = new THREE.PlaneGeometry(x, x);   
+
+        // 1. BASE INFERIOR (Siempre fija en el suelo)
+        const bottomFace = new THREE.Mesh(baseGeom, glassMat);
+        bottomFace.rotation.x = -Math.PI / 2;
+        bottomFace.receiveShadow = true;
+        group.add(bottomFace);
+
+        const bottomEdges = new THREE.EdgesGeometry(baseGeom);
+        const bottomLine = new THREE.LineSegments(bottomEdges, wireMat);
+        bottomFace.add(bottomLine);
+
+        // 2. CARA FRONTAL (Hinges en z = x/2)
+        const pivotFront = new THREE.Group();
+        pivotFront.position.set(0, 0, x / 2);
+        pivotFront.rotation.x = -t * (Math.PI / 2);
+        group.add(pivotFront);
+
+        const frontMesh = new THREE.Mesh(faceGeomX, glassMat);
+        frontMesh.rotation.x = -Math.PI / 2;
+        frontMesh.position.set(0, 0, y / 2);
+        frontMesh.castShadow = true;
+        pivotFront.add(frontMesh);
+
+        const frontEdges = new THREE.EdgesGeometry(faceGeomX);
+        const frontLine = new THREE.LineSegments(frontEdges, wireMat);
+        frontMesh.add(frontLine);
+
+        // 3. CARA POSTERIOR (Hinges en z = -x/2)
+        const pivotBack = new THREE.Group();
+        pivotBack.position.set(0, 0, -x / 2);
+        pivotBack.rotation.x = t * (Math.PI / 2);
+        group.add(pivotBack);
+
+        const backMesh = new THREE.Mesh(faceGeomX, glassMat);
+        backMesh.rotation.x = -Math.PI / 2;
+        backMesh.position.set(0, 0, -y / 2);
+        backMesh.castShadow = true;
+        pivotBack.add(backMesh);
+
+        const backEdges = new THREE.EdgesGeometry(faceGeomX);
+        const backLine = new THREE.LineSegments(backEdges, wireMat);
+        backMesh.add(backLine);
+
+        // 4. CARA IZQUIERDA (Hinges en x = -x/2)
+        const pivotLeft = new THREE.Group();
+        pivotLeft.position.set(-x / 2, 0, 0);
+        pivotLeft.rotation.z = t * (Math.PI / 2);
+        group.add(pivotLeft);
+
+        const leftMesh = new THREE.Mesh(faceGeomZ, glassMat);
+        leftMesh.rotation.set(-Math.PI / 2, 0, Math.PI / 2); 
+        leftMesh.position.set(-y / 2, 0, 0);
+        leftMesh.castShadow = true;
+        pivotLeft.add(leftMesh);
+
+        const leftEdges = new THREE.EdgesGeometry(faceGeomZ);
+        const leftLine = new THREE.LineSegments(leftEdges, wireMat);
+        leftMesh.add(leftLine);
+
+        // 5. CARA DERECHA (Hinges en x = x/2)
+        const pivotRight = new THREE.Group();
+        pivotRight.position.set(x / 2, 0, 0);
+        pivotRight.rotation.z = -t * (Math.PI / 2);
+        group.add(pivotRight);
+
+        const rightMesh = new THREE.Mesh(faceGeomZ, glassMat);
+        rightMesh.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+        rightMesh.position.set(y / 2, 0, 0);
+        rightMesh.castShadow = true;
+        pivotRight.add(rightMesh);
+
+        const rightEdges = new THREE.EdgesGeometry(faceGeomZ);
+        const rightLine = new THREE.LineSegments(rightEdges, wireMat);
+        rightMesh.add(rightLine);
+
+        // 6. CARA SUPERIOR (Tapa, unida a la arista de la posterior)
+        const pivotTop = new THREE.Group();
+        pivotTop.position.set(0, 0, -y);
+        pivotTop.rotation.x = -t * (Math.PI / 2);
+        pivotBack.add(pivotTop);
+
+        const topMesh = new THREE.Mesh(baseGeom, glassMat);
+        topMesh.rotation.x = -Math.PI / 2;
+        // Plegado Z dinámico para cierre hermético del prisma
+        const topLocalZ = (1 - t) * (-x / 2) + t * (x / 2);
+        topMesh.position.set(0, 0, topLocalZ);
+        topMesh.castShadow = true;
+        pivotTop.add(topMesh);
+
+        const topEdges = new THREE.EdgesGeometry(baseGeom);
+        const topLine = new THREE.LineSegments(topEdges, wireMat);
+        topMesh.add(topLine);
+    }
+}
+
+// --- CREAR Y POSICIONAR ETIQUETAS DE COMPARACIÓN (HTML OVERLAYS) ---
+function createFloatingLabel(index, shape, V, V_opt) {
+    const div = document.createElement('div');
+    div.className = 'comparison-label';
+    div.id = `label-shape-${shape}`;
+    
+    const nameMap = {
+        sphere: 'Esfera',
+        cylinder: 'Cilindro',
+        cone: 'Cono',
+        prism: 'Prisma'
+    };
+    
+    const efficiency = (V / V_opt) * 100;
+    
+    div.innerHTML = `
+        <span class="comp-label-title">${nameMap[shape]}</span>
+        <span class="comp-label-vol">${V.toLocaleString('es-ES', { maximumFractionDigits: 0 })} cm³</span>
+        <span class="comp-label-eff">${efficiency.toFixed(0)}% Efic.</span>
+    `;
+    
+    comparisonLabelsContainer.appendChild(div);
+}
+
+// Actualizar la posición de las etiquetas flotantes
+function updateComparisonLabels() {
+    if (!comparisonGroup || comparisonGroup.children.length === 0) return;
+    
+    const offsets = [-6, -2, 2, 6];
+    const shapes = ['sphere', 'cylinder', 'cone', 'prism'];
+    
+    const container = document.getElementById('canvas3d').parentElement;
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+
+    shapes.forEach((shape, index) => {
+        const label = document.getElementById(`label-shape-${shape}`);
+        if (!label) return;
+
+        const metrics = calculateMetrics(shape);
+        const visualH = (metrics.dim2 !== null ? metrics.dim2 : metrics.dim1 * 2) * visualScale;
+        
+        const vector3D = new THREE.Vector3(offsets[index], visualH + 0.8, 0);
+        vector3D.applyMatrix4(comparisonGroup.matrixWorld);
+        vector3D.project(camera);
+
+        if (vector3D.z > 1) {
+            label.style.opacity = '0';
+            return;
+        }
+
+        const x = (vector3D.x * 0.5 + 0.5) * width;
+        const y = (-(vector3D.y * 0.5) + 0.5) * height;
+
+        label.style.opacity = '1';
+        label.style.left = `${x - label.offsetWidth / 2}px`;
+        label.style.top = `${y - label.offsetHeight}px`;
+    });
 }

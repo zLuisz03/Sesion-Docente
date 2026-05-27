@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Recipientes Dinámicos 3D | Optimización Geométrica</title>
+    <title>Recipientes Dinámicos 3D | Optimización con Multiplicadores de Lagrange</title>
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📐</text></svg>">
     <!-- Google Fonts -->
@@ -21,14 +21,17 @@
             <i class="fa-solid fa-cubes logo-icon"></i>
             <div>
                 <h1>Recipientes Dinámicos</h1>
-                <span id="logoSubtitle">Área de Superficie Constante</span>
+                <span id="logoSubtitle">Morfosis 3D & Lagrange</span>
             </div>
         </div>
         
-        <div class="material-input-container">
-            <label for="materialInput">Área de Material (S):</label>
-            <input type="number" id="materialInput" value="1500" min="100" max="10000" step="50">
-            <span class="unit">cm²</span>
+        <div class="header-controls">
+            <!-- Indicador Dinámico de Área de Lectura -->
+            <div class="material-input-container" style="border-color: rgba(255,255,255,0.06); cursor: default; user-select: none;">
+                <label>Área de Superficie (S):</label>
+                <span id="totalAreaBadge" style="color: var(--primary); font-family: var(--font-mono); font-weight: 700; font-size: 1.05rem; margin: 0 4px 0 8px;">1500.0</span>
+                <span class="unit">cm²</span>
+            </div>
         </div>
     </header>
 
@@ -37,7 +40,7 @@
         <section class="sidebar">
             
             <!-- 1. SELECCIONAR LA FORMA -->
-            <div>
+            <div id="shapeSelectorSection">
                 <h2 class="section-title"><i class="fa-solid fa-shapes"></i> 1. Selecciona la Forma</h2>
                 <div class="shape-selector-grid">
                     <div class="shape-card active" data-shape="sphere">
@@ -59,81 +62,130 @@
                 </div>
             </div>
 
-            <!-- 2. AJUSTAR DIMENSIONES -->
-            <div>
+            <!-- 2. AJUSTAR DIMENSIONES MULTIDIMENSIONALES -->
+            <div id="dimensionsSection">
                 <h2 class="section-title"><i class="fa-solid fa-sliders"></i> 2. Ajustar Dimensiones</h2>
                 <div class="controls-card" id="dimensionsCard">
-                    <!-- Control para Esfera (Sin grados de libertad) -->
+                    <!-- Control para Esfera (R) -->
                     <div id="control-sphere" class="control-group">
-                        <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4; text-align: center;">
-                            La esfera no tiene grados de libertad adicionales. Su forma y tamaño están determinados completamente por el área de superficie fija. Es el recipiente que maximiza el volumen absoluto.
-                        </p>
+                        <div class="slider-group">
+                            <div class="slider-header">
+                                <span class="slider-label">Radio (R)</span>
+                                <span class="slider-value-badge" id="sphereRadiusVal">10.9 cm</span>
+                            </div>
+                            <div class="slider-container">
+                                <input type="range" id="sphereRadiusSlider" class="custom-slider" min="1" max="25" step="0.1" value="10.9">
+                            </div>
+                            <div class="slider-limits">
+                                <span>1.0 cm</span>
+                                <span>25.0 cm</span>
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- Control para Cilindro -->
+                    <!-- Control para Cilindro (R e H) -->
                     <div id="control-cylinder" class="control-group" style="display: none;">
-                        <div class="slider-group">
+                        <div class="slider-group" style="margin-bottom: 1.2rem;">
                             <div class="slider-header">
                                 <span class="slider-label">Radio de la Base (R)</span>
                                 <span class="slider-value-badge" id="cylinderRadiusVal">8.9 cm</span>
                             </div>
                             <div class="slider-container">
-                                <input type="range" id="cylinderRadiusSlider" class="custom-slider" min="1" max="15" step="0.05" value="8.9">
+                                <input type="range" id="cylinderRadiusSlider" class="custom-slider" min="1" max="20" step="0.1" value="8.9">
                             </div>
                             <div class="slider-limits">
-                                <span id="cylinderRadiusMin">1.0 cm</span>
-                                <span id="cylinderRadiusMax">15.4 cm</span>
+                                <span>1.0 cm</span>
+                                <span>20.0 cm</span>
+                            </div>
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-header">
+                                <span class="slider-label">Altura (H)</span>
+                                <span class="slider-value-badge" id="cylinderHeightVal">17.8 cm</span>
+                            </div>
+                            <div class="slider-container">
+                                <input type="range" id="cylinderHeightSlider" class="custom-slider" min="1" max="40" step="0.1" value="17.8">
+                            </div>
+                            <div class="slider-limits">
+                                <span>1.0 cm</span>
+                                <span>40.0 cm</span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Control para Cono -->
+                    <!-- Control para Cono (R e H) -->
                     <div id="control-cone" class="control-group" style="display: none;">
-                        <div class="slider-group">
+                        <div class="slider-group" style="margin-bottom: 1.2rem;">
                             <div class="slider-header">
                                 <span class="slider-label">Radio de la Base (R)</span>
                                 <span class="slider-value-badge" id="coneRadiusVal">10.9 cm</span>
                             </div>
                             <div class="slider-container">
-                                <input type="range" id="coneRadiusSlider" class="custom-slider" min="1" max="15" step="0.05" value="10.9">
+                                <input type="range" id="coneRadiusSlider" class="custom-slider" min="1" max="20" step="0.1" value="10.9">
                             </div>
                             <div class="slider-limits">
-                                <span id="coneRadiusMin">1.0 cm</span>
-                                <span id="coneRadiusMax">15.4 cm</span>
+                                <span>1.0 cm</span>
+                                <span>20.0 cm</span>
+                            </div>
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-header">
+                                <span class="slider-label">Altura (H)</span>
+                                <span class="slider-value-badge" id="coneHeightVal">30.9 cm</span>
+                            </div>
+                            <div class="slider-container">
+                                <input type="range" id="coneHeightSlider" class="custom-slider" min="1" max="40" step="0.1" value="30.9">
+                            </div>
+                            <div class="slider-limits">
+                                <span>1.0 cm</span>
+                                <span>40.0 cm</span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Control para Prisma -->
+                    <!-- Control para Prisma (x e y) -->
                     <div id="control-prism" class="control-group" style="display: none;">
-                        <div class="slider-group">
+                        <div class="slider-group" style="margin-bottom: 1.2rem;">
                             <div class="slider-header">
                                 <span class="slider-label">Lado de la Base (x)</span>
                                 <span class="slider-value-badge" id="prismWidthVal">15.8 cm</span>
                             </div>
                             <div class="slider-container">
-                                <input type="range" id="prismWidthSlider" class="custom-slider" min="1" max="27" step="0.05" value="15.8">
+                                <input type="range" id="prismWidthSlider" class="custom-slider" min="1" max="25" step="0.1" value="15.8">
                             </div>
                             <div class="slider-limits">
-                                <span id="prismWidthMin">1.0 cm</span>
-                                <span id="prismWidthMax">27.3 cm</span>
+                                <span>1.0 cm</span>
+                                <span>25.0 cm</span>
+                            </div>
+                        </div>
+                        <div class="slider-group">
+                            <div class="slider-header">
+                                <span class="slider-label">Altura (y)</span>
+                                <span class="slider-value-badge" id="prismHeightVal">15.8 cm</span>
+                            </div>
+                            <div class="slider-container">
+                                <input type="range" id="prismHeightSlider" class="custom-slider" min="1" max="40" step="0.1" value="15.8">
+                            </div>
+                            <div class="slider-limits">
+                                <span>1.0 cm</span>
+                                <span>40.0 cm</span>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- 3. DIMENSIONES Y VOLUMEN -->
+            <!-- 3. METRICAS Y RESULTADOS -->
             <div>
                 <h2 class="section-title"><i class="fa-solid fa-chart-line"></i> 3. Métricas y Resultados</h2>
                 <div class="dashboard-card">
                     <div class="result-main">
-                        <div class="result-main-label">Volumen Contenido</div>
+                        <div class="result-main-label" id="resultLabel">Volumen Contenido</div>
                         <div class="result-volume-display" id="volumeDisplay">5462.2 cm³</div>
                         <div class="result-volume-liters" id="volumeLitersDisplay">5.46 Litros</div>
                     </div>
 
-                    <div class="dimensions-grid">
+                    <div class="dimensions-grid" id="metricsGrid">
                         <div class="dim-box">
                             <span class="dim-box-label" id="dim1Label">Radio (R)</span>
                             <span class="dim-box-value" id="dim1Val">10.93 <span class="unit">cm</span></span>
@@ -152,7 +204,7 @@
                         </div>
                     </div>
 
-                    <!-- Eficiencia y Comparativa -->
+                    <!-- Eficiencia y Comparativa para el Área Actual -->
                     <div class="optimization-box" id="optimizationBox">
                         <div class="opt-header">
                             <span class="opt-header-title"><i class="fa-solid fa-circle-check"></i> Eficiencia del Volumen</span>
@@ -162,76 +214,25 @@
                             <div class="opt-progress-bar" id="progressBar" style="width: 100%;"></div>
                         </div>
                         <div class="opt-stats">
-                            <span>Volumen Máximo Posible:</span>
+                            <span>Volumen Óptimo para esta Área:</span>
                             <span class="opt-max-value" id="maxVolumeVal">5462.2 cm³</span>
                         </div>
                     </div>
 
                     <button class="btn-optimize disabled" id="btnOptimize">
-                        <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Optimizar Forma
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-Optimizar Proporción
                     </button>
                 </div>
             </div>
 
-            <!-- EXPLICACIÓN MATEMÁTICA -->
-            <div class="theory-card" id="theoryAccordion">
-                <div class="theory-title">
-                    <span><i class="fa-solid fa-graduation-cap"></i> Explicación Matemática</span>
-                    <i class="fa-solid fa-chevron-down"></i>
-                </div>
-                <div class="theory-content">
-                    <p>Al mantener un material constante, el volumen depende directamente de cómo distribuimos el área entre la base y las paredes laterales. La derivada del volumen respecto a la variable libre nos revela la proporción geométrica óptima.</p>
-                    
-                    <div id="theory-sphere">
-                        <strong>Esfera:</strong>
-                        <p>La esfera es el recipiente ideal porque no tiene bordes ni esquinas, lo que minimiza la disipación del material. Posee la mayor relación volumen/área del universo.</p>
-                        <div class="theory-formula-box">
-                            <span>Radio: R = √(S / 4π)</span>
-                            <span>Volumen: V = 4/3 π R³</span>
-                            <span class="explanation">Máximo absoluto con el material dado.</span>
-                        </div>
-                    </div>
-
-                    <div id="theory-cylinder" style="display: none;">
-                        <strong>Cilindro Cerrado:</strong>
-                        <p>Para un cilindro con tapas, el área total es S = 2πR² + 2πRH. Despejando H y sustituyéndola en la fórmula del volumen V = πR²H, obtenemos una función cúbica en R.</p>
-                        <div class="theory-formula-box">
-                            <span>Altura: H = (S - 2πR²) / 2πR</span>
-                            <span>Volumen Máximo cuando: H = 2R</span>
-                            <span>Radio Óptimo: R = √(S / 6π)</span>
-                            <span class="explanation">El volumen es máximo cuando la altura es igual al diámetro de la base.</span>
-                        </div>
-                    </div>
-
-                    <div id="theory-cone" style="display: none;">
-                        <strong>Cono con Base:</strong>
-                        <p>El área total es S = πR² + πRL, donde L = √(R² + H²) es la generatriz lateral. Usando cálculo diferencial para maximizar el volumen V = 1/3 πR²H respecto a R bajo esta restricción:</p>
-                        <div class="theory-formula-box">
-                            <span>Generatriz: L = (S / πR) - R</span>
-                            <span>Altura: H = √(L² - R²)</span>
-                            <span>Volumen Máximo cuando: L = 3R</span>
-                            <span>Radio Óptimo: R = √(S / 4π)</span>
-                            <span class="explanation">El volumen es máximo cuando la generatriz inclinada es exactamente tres veces el radio de la base.</span>
-                        </div>
-                    </div>
-
-                    <div id="theory-prism" style="display: none;">
-                        <strong>Prisma Cuadrado:</strong>
-                        <p>El recipiente tiene base y tapa cuadradas de lado x, y una altura y. El área total es S = 2x² + 4xy. Despejando y obtenemos y = (S - 2x²) / 4x.</p>
-                        <div class="theory-formula-box">
-                            <span>Altura: y = (S - 2x²) / 4x</span>
-                            <span>Volumen Máximo cuando: y = x</span>
-                            <span>Lado Óptimo: x = √(S / 6)</span>
-                            <span class="explanation">El volumen es máximo cuando el prisma es un cubo perfecto (todas sus caras son iguales).</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
 
         </section>
 
         <!-- VISOR 3D -->
         <section class="viewport-container">
+            <!-- Contenedor para Etiquetas 3D Flotantes en comparación -->
+            <div id="comparisonLabelsContainer" style="position: absolute; inset: 0; pointer-events: none; z-index: 10;"></div>
+
             <!-- Loading Indicator -->
             <div class="three-loading" id="threeLoading">
                 <i class="fa-solid fa-spinner"></i>
